@@ -75,7 +75,11 @@ object ReportBuilder {
             gradle = gradle,
             taskCounts = ReportCompact.taskCounts(reportTasks),
             tasks = reportTasks,
-            summary = ReportSummary(failureCount = failures.size, kinds = kinds),
+            summary = ReportSummary(
+                failureCount = failures.size,
+                kinds = kinds,
+                skippedTasks = skippedLaterTasks(reportTasks, log),
+            ),
             failures = failures,
             logFile = logFile,
         )
@@ -183,6 +187,15 @@ object ReportBuilder {
         if (failure.task?.contains("Manifest") == true) value += 2
         if (failure.message.contains("cannot be smaller")) value += 1
         return value
+    }
+
+    private fun skippedLaterTasks(tasks: List<TaskTiming>, log: String): List<String> {
+        val fromTasks = tasks.filter { it.status == "skipped" }.map { it.path }
+        val fromLog = log.lineSequence().mapNotNull { line ->
+            val match = Regex("""^> Task (\S+)\s+SKIPPED\s*$""").matchEntire(line.trim())
+            match?.groupValues?.get(1)
+        }
+        return (fromTasks + fromLog).distinct().sorted()
     }
 
     private fun fullTasks(tasks: List<RawTaskTiming>, requested: List<String>, overallMs: Long): List<TaskTiming> {

@@ -83,19 +83,25 @@ object GradleFailureParser {
                 )
             }
 
+            val xmlParse = xmlParseError(line, lines, i, options, currentTask)
+            if (xmlParse != null) {
+                failures += xmlParse
+            }
+
             val aapt = aaptLine.matchEntire(line)
             if (aapt != null) {
                 val message = aapt.groupValues[4].trim()
                 val file = resolveAaptFile(aapt.groupValues[1], options, currentTask)
                 val located = refineMissingResource(file, aapt.groupValues[2].toIntOrNull(), aapt.groupValues[3].toIntOrNull(), message, options)
+                val nearby = nearbyResourceName(message, options)
                 failures += Failure(
-                    kind = "aapt",
+                    kind = aaptKind(file),
                     task = currentTask,
                     file = file,
                     line = located.first,
                     column = located.second,
                     message = message,
-                    hint = Hints.forAapt(message),
+                    hint = aaptHint(file, message, nearby),
                     rawExcerpt = Paths.excerpt(listOf(line)),
                 )
             } else if (line.contains("Android resource linking failed", ignoreCase = true)) {
@@ -107,7 +113,7 @@ object GradleFailureParser {
                         kind = "aapt",
                         task = currentTask,
                         message = message,
-                        hint = Hints.forAapt(message),
+                        hint = Hints.forAapt(message, nearbyResourceName(message, options)),
                         rawExcerpt = Paths.excerpt(listOf(line) + next.take(3)),
                     )
                 }
@@ -146,7 +152,9 @@ object GradleFailureParser {
             i++
         }
 
-        val specific = failures
+        val specific = failures.distinctBy { failure ->
+            listOf(failure.kind, failure.file.orEmpty(), failure.line?.toString().orEmpty(), failure.message).joinToString("|")
+        }
         val combined = existing + specific
         if (combined.isEmpty() && looksFailed(log)) {
             return listOf(genericFailure(log, options))
@@ -271,6 +279,16 @@ object GradleFailureParser {
     private fun resolveAaptFile(raw: String, options: ParseOptions, task: String?): String? {
         val normalized = Paths.normalizeFile(raw, options.projectDir)
         if (normalized != null && File(options.projectDir, normalized).isFile) return normalized
+        val bareName = raw.replace('\\', '/').substringAfterLast('/')
+        if (bareName.isNotBlank() && !bareName.contains('/')) {
+            val byName = options.projectDir.walkTopDown()
+                .onEnter { it.name != "build" && it.name != ".gradle" && it.name != ".git" }
+                .filter { it.isFile && it.name == bareName && it.path.contains("${File.separator}res${File.separator}") }
+                .toList()
+            if (byName.size == 1) {
+                return Paths.normalizeFile(byName.single().absolutePath, options.projectDir)
+            }
+        }
         val match = agpResourcePath.find(raw.replace('\\', '/')) ?: return normalized ?: raw
         val suffix = "/src/main/res/${match.groupValues[1]}/${match.groupValues[2]}"
         val module = task?.removePrefix(":")?.substringBeforeLast(":")?.takeIf { it.isNotBlank() && it != task }
@@ -284,6 +302,101 @@ object GradleFailureParser {
         }
         val chosen = preferred ?: matches.firstOrNull()
         return chosen?.let { Paths.normalizeFile(it.absolutePath, options.projectDir) } ?: normalized ?: raw
+    }
+
+    private val xmlParseRow = Regex(
+        """ParseError at \[row,col]:\[(\d+),(\d+)]""",
+    )
+    private val xmlFatal = Regex(
+        """\[Fatal Error]\s+([^:]+):(\d+):(\d+):\s+(.*)""",
+    )
+    private val xmlCompileFile = Regex(
+        """Failed to compile resource file:\s+([^:]+?)(?::\s|\s*\.|$)""",
+    )
+
+    private fun xmlParseError(
+        line: String,
+        lines: List<String>,
+        index: Int,
+        options: ParseOptions,
+        currentTask: String?,
+    ): Failure? {
+        val window = lines.drop(index).take(4).joinToString("\n")
+        val fatal = xmlFatal.find(line)
+        val parse = xmlParseRow.find(window)
+        if (fatal == null && parse == null && !line.contains("XMLStreamException") && !line.contains("Failed to compile resource file")) {
+            return null
+        }
+        if (fatal == null && parse == null) return null
+        val rawFile = fatal?.groupValues?.get(1)
+            ?: xmlCompileFile.find(window)?.groupValues?.get(1)
+            ?: xmlCompileFile.find(line)?.groupValues?.get(1)
+        val file = rawFile?.let { resolveAaptFile(it.trim(), options, currentTask) }
+        val lineNo = fatal?.groupValues?.get(2)?.toIntOrNull() ?: parse?.groupValues?.get(1)?.toIntOrNull()
+        val column = fatal?.groupValues?.get(3)?.toIntOrNull() ?: parse?.groupValues?.get(2)?.toIntOrNull()
+        val message = fatal?.groupValues?.get(4)?.trim()
+            ?: lines.getOrNull(index + 1)?.trim()?.removePrefix("Message:")?.trim()
+            ?: "XML resource parse error"
+        return Failure(
+            kind = aaptKind(file),
+            task = currentTask ?: taskFromNearby(lines, index),
+            file = file,
+            line = lineNo,
+            column = column,
+            message = message,
+            hint = aaptHint(file, message, nearbyResourceName(message, options)),
+            rawExcerpt = Paths.excerpt(collectBlock(lines, index, 4)),
+        )
+    }
+
+    private fun aaptKind(file: String?): String =
+        if (file?.replace('\\', '/')?.endsWith("AndroidManifest.xml") == true) "manifest" else "aapt"
+
+    private fun aaptHint(file: String?, message: String, nearby: String?): String {
+        val base = if (aaptKind(file) == "manifest" && !message.contains("resource ", ignoreCase = true)) {
+            Hints.forManifest(message)
+        } else {
+            Hints.forAapt(message, nearby)
+        }
+        return base
+    }
+
+    private val resourceNameAttr = Regex("""\bname\s*=\s*"([A-Za-z0-9_.]+)"""")
+    private val missingResourceName = Regex("""resource\s+([A-Za-z0-9_.]+)/([A-Za-z0-9_.]+)\b""")
+
+    private fun nearbyResourceName(message: String, options: ParseOptions): String? {
+        val missing = missingResourceName.find(message)?.groupValues?.get(2) ?: return null
+        val names = linkedSetOf<String>()
+        options.projectDir.walkTopDown()
+            .onEnter { it.name != "build" && it.name != ".gradle" && it.name != ".git" }
+            .filter { it.isFile && it.extension == "xml" && it.path.contains("${File.separator}res${File.separator}") }
+            .forEach { file ->
+                resourceNameAttr.findAll(file.readText()).forEach { names += it.groupValues[1] }
+            }
+        return names
+            .filter { it != missing }
+            .map { it to levenshtein(missing, it) }
+            .filter { (name, distance) ->
+                distance in 1..5 || (missing.take(4) == name.take(4) && missing.take(4).length == 4)
+            }
+            .minWithOrNull(compareBy<Pair<String, Int>> { it.second }.thenBy { it.first })
+            ?.first
+    }
+
+    private fun levenshtein(left: String, right: String): Int {
+        val a = left.lowercase()
+        val b = right.lowercase()
+        val prev = IntArray(b.length + 1) { it }
+        val cur = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            cur[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+            }
+            for (j in prev.indices) prev[j] = cur[j]
+        }
+        return prev[b.length]
     }
 
     private fun findManifestFile(options: ParseOptions): String? {

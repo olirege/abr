@@ -52,9 +52,18 @@ object LintParser {
                 else -> "warning"
             }
             if (severity != "error" && !options.includeWarnings) continue
-            val location = issue.getElementsByTagName("location").item(0) as? Element
+            val locations = issue.getElementsByTagName("location")
+            val location = locations.item(0) as? Element
             val ruleId = issue.getAttribute("id").ifBlank { null }
             val message = issue.getAttribute("message").ifBlank { issue.getAttribute("summary") }
+            val excerpt = mutableListOf(ruleId?.let { "[$it] $message" } ?: message)
+            for (index in 1 until locations.length) {
+                val extra = locations.item(index) as? Element ?: continue
+                val extraMessage = extra.getAttribute("message").ifBlank { "Previously defined here" }
+                val extraFile = Paths.normalizeFile(extra.getAttribute("file"), options.projectDir) ?: extra.getAttribute("file")
+                val extraLine = extra.getAttribute("line")
+                excerpt += listOfNotNull(extraFile, extraLine.takeIf { it.isNotBlank() }?.let { "line $it" }, extraMessage).joinToString(": ")
+            }
             failures += Failure(
                 kind = "lint",
                 severity = severity,
@@ -64,7 +73,7 @@ object LintParser {
                 column = location?.getAttribute("column")?.toIntOrNull(),
                 message = message,
                 hint = Hints.forLint(ruleId, message),
-                rawExcerpt = Paths.excerpt(listOfNotNull(ruleId?.let { "[$it] $message" } ?: message)),
+                rawExcerpt = Paths.excerpt(excerpt),
                 ruleId = ruleId,
             )
         }
@@ -112,26 +121,38 @@ object LintParser {
     fun parseConsole(log: String, options: ParseOptions): List<Failure> {
         val failures = mutableListOf<Failure>()
         var currentTask: String? = null
-        for (line in log.lineSequence()) {
+        val lines = log.lineSequence().toList()
+        var index = 0
+        while (index < lines.size) {
+            val line = lines[index]
             CompileParser.taskPath(line)?.let { currentTask = it }
-            val match = consoleLint.matchEntire(line.trim()) ?: continue
-            val severityRaw = match.groupValues[4]
-            val severity = if (severityRaw.equals("Warning", ignoreCase = true)) "warning" else "error"
-            if (severity != "error" && !options.includeWarnings) continue
-            val ruleId = match.groupValues[6].ifBlank { null }
-            val message = match.groupValues[5].trim()
-            failures += Failure(
-                kind = "lint",
-                severity = severity,
-                task = currentTask,
-                file = Paths.normalizeFile(match.groupValues[1], options.projectDir),
-                line = match.groupValues[2].toIntOrNull(),
-                column = match.groupValues[3].toIntOrNull(),
-                message = message,
-                hint = Hints.forLint(ruleId, message),
-                rawExcerpt = Paths.excerpt(listOf(line.trim())),
-                ruleId = ruleId,
-            )
+            val match = consoleLint.matchEntire(line.trim())
+            if (match != null) {
+                val severityRaw = match.groupValues[4]
+                val severity = if (severityRaw.equals("Warning", ignoreCase = true)) "warning" else "error"
+                if (severity == "error" || options.includeWarnings) {
+                    val ruleId = match.groupValues[6].ifBlank { null }
+                    val message = match.groupValues[5].trim()
+                    val excerpt = mutableListOf(line.trim())
+                    val next = lines.getOrNull(index + 1)?.trim().orEmpty()
+                    if (next.contains("Previously defined here")) {
+                        excerpt += next
+                    }
+                    failures += Failure(
+                        kind = "lint",
+                        severity = severity,
+                        task = currentTask,
+                        file = Paths.normalizeFile(match.groupValues[1], options.projectDir),
+                        line = match.groupValues[2].toIntOrNull(),
+                        column = match.groupValues[3].toIntOrNull(),
+                        message = message,
+                        hint = Hints.forLint(ruleId, message),
+                        rawExcerpt = Paths.excerpt(excerpt),
+                        ruleId = ruleId,
+                    )
+                }
+            }
+            index++
         }
         return failures
     }

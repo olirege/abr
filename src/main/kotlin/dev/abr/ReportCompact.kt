@@ -52,11 +52,19 @@ object ReportCompact {
     fun collapse(failures: List<Failure>, limits: ReportLimits): List<Failure> {
         val groups = LinkedHashMap<String, MutableList<Failure>>()
         for (failure in failures) {
-            val key = listOf(
-                failure.kind,
-                failure.ruleId.orEmpty(),
-                failure.message.lowercase().replace(Regex("""\s+"""), " ").trim(),
-            ).joinToString("|")
+            val key = if (failure.kind == "test" && (!failure.className.isNullOrBlank() || !failure.method.isNullOrBlank())) {
+                listOf(
+                    failure.kind,
+                    failure.className.orEmpty(),
+                    failure.method.orEmpty(),
+                ).joinToString("|")
+            } else {
+                listOf(
+                    failure.kind,
+                    failure.ruleId.orEmpty(),
+                    failure.message.lowercase().replace(Regex("""\s+"""), " ").trim(),
+                ).joinToString("|")
+            }
             groups.getOrPut(key) { mutableListOf() }.add(failure)
         }
         return groups.values.map { group ->

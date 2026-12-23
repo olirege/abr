@@ -12,6 +12,12 @@ object Hints {
                 "javac cannot resolve this class, method, or variable. Check imports and dependencies."
             "incompatible types" in m ->
                 "The assigned or passed value has a type javac cannot convert to the required type."
+            "does not exist" in m && ("package " in m || "cannot find symbol" in m) ->
+                "The compiler cannot resolve this package or type. Add the missing import or dependency."
+            "package " in m && "does not exist" in m ->
+                "The compiler cannot resolve this package or type. Add the missing import or dependency."
+            "constructor " in m && "cannot be applied" in m ->
+                "The constructor call does not match any declared parameter list. Check the argument count and types."
             "expecting" in m || "syntax error" in m ->
                 "The source is not valid Kotlin or Java at this location."
             else ->
@@ -61,8 +67,10 @@ object Hints {
         }
     }
 
-    fun forAapt(message: String): String =
-        "AAPT could not compile or link this resource. Check the resource name, file, and referenced value."
+    fun forAapt(message: String, nearby: String? = null): String {
+        val base = "AAPT could not compile or link this resource. Check the resource name, file, and referenced value."
+        return if (nearby.isNullOrBlank()) base else "$base Nearby resource name: $nearby."
+    }
 
     fun forDependency(message: String): String =
         "Gradle could not resolve a dependency. Check the coordinate, version, and repositories."

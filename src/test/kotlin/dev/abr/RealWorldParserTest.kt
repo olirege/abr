@@ -91,10 +91,10 @@ class RealWorldParserTest {
             tasks = listOf(":app:assembleDebug", ":app:testDebugUnitTest", ":app:lintDebug"),
         )
         assertTrue(report.failures.none { it.kind == "lint" || it.kind == "test" }, report.failures.toString())
-        val aapt = report.failures.single { it.kind == "aapt" }
-        assertEquals("app/src/main/AndroidManifest.xml", aapt.file)
-        assertEquals(3, aapt.line)
-        assertTrue(aapt.message.contains("missing_label"))
+        val manifestFailure = report.failures.single { it.kind == "manifest" }
+        assertEquals("app/src/main/AndroidManifest.xml", manifestFailure.file)
+        assertEquals(3, manifestFailure.line)
+        assertTrue(manifestFailure.message.contains("missing_label"))
     }
 
     @Test
@@ -105,13 +105,13 @@ class RealWorldParserTest {
         manifest.writeText("<manifest />")
         val log = captured("agp-aapt-missing-resource.txt").replace("/project", project.absolutePath)
         val report = build(project, log, exitCode = 1, tasks = listOf(":app:assembleDemoDebug"))
-        val aapt = report.failures.filter { it.kind == "aapt" }
-        assertEquals(1, aapt.size, report.failures.toString())
-        assertEquals("app/src/main/AndroidManifest.xml", aapt.single().file)
-        assertEquals(31, aapt.single().line)
-        assertEquals(5, aapt.single().column)
-        assertTrue(aapt.single().message.contains("abr_missing_resource"))
-        assertTrue(report.failures.none { it.kind == "manifest" }, report.failures.toString())
+        val manifestFailure = report.failures.filter { it.kind == "manifest" }
+        assertEquals(1, manifestFailure.size, report.failures.toString())
+        assertEquals("app/src/main/AndroidManifest.xml", manifestFailure.single().file)
+        assertEquals(31, manifestFailure.single().line)
+        assertEquals(5, manifestFailure.single().column)
+        assertTrue(manifestFailure.single().message.contains("abr_missing_resource"))
+        assertTrue(report.failures.none { it.kind == "aapt" }, report.failures.toString())
     }
 
     @Test

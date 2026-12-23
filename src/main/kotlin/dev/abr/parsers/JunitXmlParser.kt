@@ -68,6 +68,7 @@ object JunitXmlParser {
             }.ifBlank { problem.getAttribute("type").ifBlank { "Test failed" } }
             val stack = problem.textContent.orEmpty()
             val location = firstInProjectFrame(stack, options)
+            val cause = firstProductionFrame(stack, options)
             failures += Failure(
                 kind = "test",
                 severity = "error",
@@ -81,10 +82,13 @@ object JunitXmlParser {
                     buildList {
                         add("${className ?: "Test"}.${method ?: "unknown"}: ${compactMessage(message)}")
                         location?.raw?.let { add(it) }
+                        cause?.raw?.let { add(it) }
                     },
                 ),
                 className = className,
                 method = method,
+                causeFile = cause?.file,
+                causeLine = cause?.line,
             )
         }
         return failures
@@ -111,6 +115,24 @@ object JunitXmlParser {
             val (className, fileName, line) = info
             if (ignoredPrefixes.any { className.startsWith(it) }) continue
             return Frame(fileName, line, raw)
+        }
+        return null
+    }
+
+    private fun firstProductionFrame(stack: String, options: ParseOptions): Frame? {
+        val frames = stack.lineSequence().mapNotNull { line ->
+            val match = frame.find(line) ?: return@mapNotNull null
+            Triple(match.groupValues[1], match.groupValues[3], match.groupValues[4].toIntOrNull()) to line.trim()
+        }.toList()
+        for ((info, raw) in frames) {
+            val (className, fileName, line) = info
+            if (ignoredPrefixes.any { className.startsWith(it) }) continue
+            val resolved = Paths.findSourceFile(options.projectDir, fileName, preferTest = false) ?: continue
+            val path = resolved.replace('\\', '/')
+            if (path.contains("/src/test") || path.contains("/androidUnitTest") || path.contains("/androidHostTest")) continue
+            if (path.contains("/src/main") || path.contains("/src/debug") || path.contains("/src/release")) {
+                return Frame(resolved, line, raw)
+            }
         }
         return null
     }
