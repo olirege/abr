@@ -36,6 +36,7 @@ object GradleInvoker {
         }
         val command = mutableListOf(gradle.absolutePath)
         command += listOf(
+            "--daemon",
             "--continue",
             "--console=plain",
             "-I",

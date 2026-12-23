@@ -23,7 +23,7 @@ object McpTools {
     fun definitions(): JsonArray = buildJsonArray {
         add(tool(
             "run_build",
-            "Run Gradle tasks in an Android project and return the compact abr 1.2 report. Only ./gradlew from projectDir is executed.",
+            "Run Gradle tasks in an Android project and return the compact abr 1.3 report. Only ./gradlew from projectDir is executed.",
             buildJsonObject {
                 put("type", "object")
                 put("additionalProperties", false)
@@ -261,11 +261,25 @@ object McpTools {
         put("content", buildJsonArray {
             add(buildJsonObject {
                 put("type", "text")
-                put("text", payload.toString())
+                put("text", shortSummary(payload, isError))
             })
         })
         put("structuredContent", payload)
         put("isError", isError)
+    }
+
+    private fun shortSummary(payload: JsonObject, isError: Boolean): String {
+        if (isError) {
+            return payload["error"]?.jsonPrimitive?.contentOrNull ?: "abr tool error"
+        }
+        val status = payload["status"]?.jsonPrimitive?.contentOrNull
+        val count = payload["summary"]?.jsonObject?.get("failureCount")?.jsonPrimitive?.contentOrNull
+        return when {
+            status != null && count != null -> "abr $status: $count failure(s). Full report is in structuredContent."
+            payload["kind"] != null -> "abr failure detail. Full object is in structuredContent."
+            payload["tasks"] != null -> "abr timings. Full object is in structuredContent."
+            else -> "abr result is in structuredContent."
+        }
     }
 
     private fun toolError(message: String): JsonObject = toolResult(

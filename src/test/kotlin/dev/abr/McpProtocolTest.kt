@@ -17,6 +17,7 @@ import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class McpProtocolTest {
@@ -83,7 +84,7 @@ class McpProtocolTest {
             val passResult = passCall["result"]!!.jsonObject
             assertEquals("false", passResult["isError"]!!.jsonPrimitive.content)
             val passReport = passResult["structuredContent"]!!.jsonObject
-            assertEquals("1.2", passReport["schemaVersion"]!!.jsonPrimitive.content)
+            assertEquals("1.3", passReport["schemaVersion"]!!.jsonPrimitive.content)
             assertEquals("gradle", passReport["source"]!!.jsonPrimitive.content)
             assertEquals("success", passReport["status"]!!.jsonPrimitive.content)
             assertEquals(0, passReport["summary"]!!.jsonObject["failureCount"]!!.jsonPrimitive.content.toInt())
@@ -162,6 +163,105 @@ class McpProtocolTest {
             assertEquals("true", rejected["isError"]!!.jsonPrimitive.content)
 
             client.assertStdoutIsJsonRpc()
+        }
+    }
+
+    @Test
+    @Timeout(value = 2, unit = TimeUnit.MINUTES)
+    fun toolResultKeepsCompactReportOnceAndStaysSmall() {
+        val project = Files.createTempDirectory("abr-mcp-parse").toFile()
+        File(project, "gradlew").writeText("#!/bin/sh\n")
+        File(project, "gradlew").setExecutable(true)
+        val log = File(project, "gradle.log")
+        log.writeText(
+            """
+            > Task :app:compileDebugKotlin FAILED
+            e: file://${project.absolutePath}/app/src/main/java/com/example/abr/Broken.kt:5:27 Initializer type mismatch: expected 'Int', actual 'String'.
+            FAILURE: Build failed with an exception.
+            * What went wrong:
+            Execution failed for task ':app:compileDebugKotlin'.
+            BUILD FAILED in 1s
+            """.trimIndent(),
+        )
+        File(project, "app/src/main/java/com/example/abr/Broken.kt").apply {
+            parentFile.mkdirs()
+            writeText("fun broken() {}")
+        }
+        McpClient.start().use { client ->
+            client.request(
+                1,
+                "initialize",
+                buildJsonObject {
+                    put("protocolVersion", "2025-11-25")
+                    put("capabilities", buildJsonObject {})
+                    put("clientInfo", buildJsonObject {
+                        put("name", "abr-test")
+                        put("version", "0")
+                    })
+                },
+            )
+            client.notify("notifications/initialized")
+            val call = client.call(
+                2,
+                "parse_log",
+                buildJsonObject {
+                    put("projectDir", project.absolutePath)
+                    put("logPath", log.absolutePath)
+                },
+            )
+            val result = call["result"]!!.jsonObject
+            val text = result["content"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
+            val structured = result["structuredContent"]!!.jsonObject
+            assertEquals("failure", structured["status"]!!.jsonPrimitive.content)
+            assertFalse(text.contains("\"schemaVersion\""), text)
+            assertFalse(text.contains("\"failures\""), text)
+            val structuredBytes = structured.toString().toByteArray().size
+            val resultBytes = result.toString().toByteArray().size
+            assertTrue(
+                resultBytes <= structuredBytes + 400,
+                "MCP result was $resultBytes bytes; structured report was $structuredBytes bytes",
+            )
+            assertTrue(text.length < 200, text)
+        }
+    }
+
+    @Test
+    @Timeout(value = 8, unit = TimeUnit.MINUTES)
+    fun secondRunBuildReusesDaemonAndJvm() {
+        assumeTrue(sdkAvailable(), "ANDROID_HOME or ANDROID_SDK_ROOT is required for MCP fixture tests")
+        val passing = prepareFixture("passing")
+        McpClient.start().use { client ->
+            client.request(
+                1,
+                "initialize",
+                buildJsonObject {
+                    put("protocolVersion", "2025-11-25")
+                    put("capabilities", buildJsonObject {})
+                    put("clientInfo", buildJsonObject {
+                        put("name", "abr-test")
+                        put("version", "0")
+                    })
+                },
+            )
+            client.notify("notifications/initialized")
+            val args = buildJsonObject {
+                put("projectDir", passing.absolutePath)
+                put("tasks", json.parseToJsonElement("""[":app:assembleDebug"]"""))
+            }
+            val firstStarted = System.nanoTime()
+            val first = client.call(2, "run_build", args)["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+            val firstMs = (System.nanoTime() - firstStarted) / 1_000_000
+            assertEquals("success", first["status"]!!.jsonPrimitive.content)
+            val secondStarted = System.nanoTime()
+            val second = client.call(3, "run_build", args)["result"]!!.jsonObject["structuredContent"]!!.jsonObject
+            val secondMs = (System.nanoTime() - secondStarted) / 1_000_000
+            assertEquals("success", second["status"]!!.jsonPrimitive.content)
+            val secondLog = File(passing, "build/abr/gradle.log").readText()
+            assertFalse(secondLog.contains("Starting a Gradle Daemon"), secondLog.take(400))
+            assertTrue(
+                secondMs < firstMs,
+                "second MCP run_build took ${secondMs}ms; first took ${firstMs}ms",
+            )
         }
     }
 
