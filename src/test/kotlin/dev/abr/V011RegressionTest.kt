@@ -28,8 +28,8 @@ class V011RegressionTest {
         """.trimIndent()
         val failures = GradleFailureParser.parse(log, ParseOptions(project), existing = emptyList())
         val aapt = failures.filter { it.kind == "aapt" }
-        assertTrue(aapt.isNotEmpty(), failures.toString())
-        val first = aapt.first()
+        assertEquals(1, aapt.size, failures.toString())
+        val first = aapt.single()
         assertEquals("app/src/main/res/drawable/ic_mark.xml", first.file)
         assertEquals(22, first.line)
     }
@@ -70,6 +70,13 @@ class V011RegressionTest {
             """
             <resources>
                 <string name="app_title">Example</string>
+            </resources>
+            """.trimIndent(),
+        )
+        File(project, "app/src/main/res/values/themes.xml").writeText(
+            """
+            <resources>
+                <style name="AppTheme" parent="android:Theme.Material.NoActionBar" />
             </resources>
             """.trimIndent(),
         )

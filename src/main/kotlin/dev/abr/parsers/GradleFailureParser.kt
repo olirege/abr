@@ -311,7 +311,7 @@ object GradleFailureParser {
         """\[Fatal Error]\s+([^:]+):(\d+):(\d+):\s+(.*)""",
     )
     private val xmlCompileFile = Regex(
-        """Failed to compile resource file:\s+([^:]+?)(?::\s|\s*\.|$)""",
+        """Failed to compile resource file:\s+(\S+\.xml)""",
     )
 
     private fun xmlParseError(
@@ -321,21 +321,20 @@ object GradleFailureParser {
         options: ParseOptions,
         currentTask: String?,
     ): Failure? {
-        val window = lines.drop(index).take(4).joinToString("\n")
         val fatal = xmlFatal.find(line)
-        val parse = xmlParseRow.find(window)
-        if (fatal == null && parse == null && !line.contains("XMLStreamException") && !line.contains("Failed to compile resource file")) {
-            return null
-        }
-        if (fatal == null && parse == null) return null
+        val compile = xmlCompileFile.find(line)
+        val parseOnLine = xmlParseRow.find(line)
+        if (fatal == null && compile == null && parseOnLine == null) return null
+        val window = lines.drop(index).take(4).joinToString("\n")
+        val parse = parseOnLine ?: xmlParseRow.find(window)
         val rawFile = fatal?.groupValues?.get(1)
+            ?: compile?.groupValues?.get(1)
             ?: xmlCompileFile.find(window)?.groupValues?.get(1)
-            ?: xmlCompileFile.find(line)?.groupValues?.get(1)
-        val file = rawFile?.let { resolveAaptFile(it.trim(), options, currentTask) }
+        val file = rawFile?.let { resolveAaptFile(it.trim().removeSuffix(":"), options, currentTask) }
         val lineNo = fatal?.groupValues?.get(2)?.toIntOrNull() ?: parse?.groupValues?.get(1)?.toIntOrNull()
         val column = fatal?.groupValues?.get(3)?.toIntOrNull() ?: parse?.groupValues?.get(2)?.toIntOrNull()
         val message = fatal?.groupValues?.get(4)?.trim()
-            ?: lines.getOrNull(index + 1)?.trim()?.removePrefix("Message:")?.trim()
+            ?: lines.drop(index).take(4).firstOrNull { it.contains("Message:") }?.substringAfter("Message:")?.trim()?.removeSuffix("). Check logs for more details.")
             ?: "XML resource parse error"
         return Failure(
             kind = aaptKind(file),
@@ -352,26 +351,23 @@ object GradleFailureParser {
     private fun aaptKind(file: String?): String =
         if (file?.replace('\\', '/')?.endsWith("AndroidManifest.xml") == true) "manifest" else "aapt"
 
-    private fun aaptHint(file: String?, message: String, nearby: String?): String {
-        val base = if (aaptKind(file) == "manifest" && !message.contains("resource ", ignoreCase = true)) {
-            Hints.forManifest(message)
-        } else {
-            Hints.forAapt(message, nearby)
-        }
-        return base
-    }
+    private fun aaptHint(file: String?, message: String, nearby: String?): String =
+        Hints.forAapt(message, nearby)
 
     private val resourceNameAttr = Regex("""\bname\s*=\s*"([A-Za-z0-9_.]+)"""")
     private val missingResourceName = Regex("""resource\s+([A-Za-z0-9_.]+)/([A-Za-z0-9_.]+)\b""")
 
     private fun nearbyResourceName(message: String, options: ParseOptions): String? {
-        val missing = missingResourceName.find(message)?.groupValues?.get(2) ?: return null
+        val match = missingResourceName.find(message) ?: return null
+        val type = match.groupValues[1]
+        val missing = match.groupValues[2]
         val names = linkedSetOf<String>()
+        val typeTag = Regex("""<$type\b[^>]*\bname\s*=\s*"([A-Za-z0-9_.]+)"""")
         options.projectDir.walkTopDown()
             .onEnter { it.name != "build" && it.name != ".gradle" && it.name != ".git" }
             .filter { it.isFile && it.extension == "xml" && it.path.contains("${File.separator}res${File.separator}") }
             .forEach { file ->
-                resourceNameAttr.findAll(file.readText()).forEach { names += it.groupValues[1] }
+                typeTag.findAll(file.readText()).forEach { names += it.groupValues[1] }
             }
         return names
             .filter { it != missing }

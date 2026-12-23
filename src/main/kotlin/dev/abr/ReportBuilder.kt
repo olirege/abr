@@ -195,7 +195,12 @@ object ReportBuilder {
             val match = Regex("""^> Task (\S+)\s+SKIPPED\s*$""").matchEntire(line.trim())
             match?.groupValues?.get(1)
         }
-        return (fromTasks + fromLog).distinct().sorted()
+        // Timings mark NO-SOURCE as skipped. Keep tasks Gradle printed as SKIPPED.
+        return (fromTasks + fromLog)
+            .filter { path -> log.contains("> Task $path SKIPPED") }
+            .distinct()
+            .sorted()
+            .ifEmpty { fromLog.toList().distinct().sorted() }
     }
 
     private fun fullTasks(tasks: List<RawTaskTiming>, requested: List<String>, overallMs: Long): List<TaskTiming> {
