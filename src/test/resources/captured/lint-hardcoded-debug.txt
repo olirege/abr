@@ -1,0 +1,12 @@
+> Task :app:lintReportDemoDebug
+> Task :app:lintDemoDebug FAILED
+Lint found 1 error, 2 warnings. First failure:
+
+/project/app/src/main/AndroidManifest.xml:34: Error: Avoid hardcoding the debug mode; leaving it out allows debug and release builds to automatically assign one [HardcodedDebugMode]
+        android:debuggable="true"
+        ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+   Explanation for issues of type "HardcodedDebugMode":
+   It's best to leave out the android:debuggable attribute from the manifest.
+
+BUILD FAILED in 10s

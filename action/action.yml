@@ -1,0 +1,105 @@
+name: abr
+description: Run abr and write a compact Android build summary.
+author: olirege
+
+inputs:
+  tasks:
+    description: Gradle tasks passed to abr run, separated by spaces or newlines.
+    required: true
+  working-directory:
+    description: Android project root. Relative paths are resolved from the workspace.
+    required: false
+    default: "."
+  format:
+    description: json, sarif, or both. The action always writes JSON for the summary. SARIF is written when this is sarif or both.
+    required: false
+    default: json
+  max-failures:
+    description: Maximum collapsed failures to keep in the JSON report. 0 keeps every failure.
+    required: false
+    default: "20"
+  include-warnings:
+    description: Include compile, lint, and problems-report warnings.
+    required: false
+    default: "false"
+  fail-on-failure:
+    description: Fail the action when abr reports a build failure. Usage and tool errors still fail the action.
+    required: false
+    default: "true"
+  upload-sarif:
+    description: Upload the SARIF file with github/codeql-action/upload-sarif when the format includes SARIF.
+    required: false
+    default: "true"
+  jar:
+    description: Optional path or URL of a prebuilt abr fat jar. When omitted, the action uses or builds build/dist/abr.jar.
+    required: false
+    default: ""
+  java-version:
+    description: JDK version passed to actions/setup-java when java is not already on PATH.
+    required: false
+    default: "21"
+
+outputs:
+  status:
+    description: success, failure, or error.
+    value: ${{ steps.run.outputs.status }}
+  failure-count:
+    description: Collapsed failure count from the JSON report.
+    value: ${{ steps.run.outputs.failure-count }}
+  report-path:
+    description: Absolute path of the JSON report, or the SARIF report when format is sarif.
+    value: ${{ steps.run.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - id: java
+      shell: bash
+      run: |
+        if command -v java >/dev/null 2>&1; then
+          echo "needed=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Set up JDK
+      if: steps.java.outputs.needed == 'true'
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+    - id: run
+      shell: bash
+      env:
+        ABR_TASKS: ${{ inputs.tasks }}
+        ABR_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        ABR_FORMAT: ${{ inputs.format }}
+        ABR_MAX_FAILURES: ${{ inputs.max-failures }}
+        ABR_INCLUDE_WARNINGS: ${{ inputs.include-warnings }}
+        ABR_FAIL_ON_FAILURE: ${{ inputs.fail-on-failure }}
+        ABR_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        ABR_JAR: ${{ inputs.jar }}
+      run: bash "$GITHUB_ACTION_PATH/run.sh"
+    - name: Check code scanning
+      id: scanning
+      if: steps.run.outputs.upload-sarif == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/check-code-scanning.sh"
+    - name: Upload SARIF
+      if: steps.run.outputs.upload-sarif == 'true' && steps.scanning.outputs.available == 'true'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.run.outputs.sarif-path }}
+        category: abr
+    - name: Skip SARIF upload
+      if: steps.run.outputs.upload-sarif == 'true' && steps.scanning.outputs.available != 'true'
+      shell: bash
+      run: |
+        echo "abr: skipping SARIF upload because code scanning is not enabled for this repository"
+        if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          {
+            echo
+            echo "SARIF upload skipped: code scanning is not enabled for this repository."
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi

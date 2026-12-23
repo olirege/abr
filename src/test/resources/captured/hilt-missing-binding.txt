@@ -1,0 +1,16 @@
+> Task :app:hiltJavaCompileDemoDebug FAILED
+/project/app/build/generated/hilt/component_sources/demoDebug/com/example/App_HiltComponents.java:172: error: [Dagger/MissingBinding] com.example.feature.AbrMissingBinding cannot be provided without an @Inject constructor or an @Provides-annotated method.
+  public abstract static class SingletonC implements App_GeneratedInjector,
+                         ^
+
+      com.example.feature.AbrMissingBinding is injected at
+          [com.example.App_HiltComponents.ViewModelC] com.example.feature.ForYouViewModel(…, abrMissing)
+      com.example.feature.ForYouViewModel is injected at
+          [com.example.App_HiltComponents.ViewModelC] com.example.feature.ForYouViewModel_HiltModules.BindsModule.binds(arg0)
+1 error
+
+FAILURE: Build failed with an exception.
+* What went wrong:
+Execution failed for task ':app:hiltJavaCompileDemoDebug'.
+> Compilation failed; see the compiler output below.
+BUILD FAILED in 4s

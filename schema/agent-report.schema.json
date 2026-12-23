@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://abr.local/schema/agent-report.schema.json",
+  "title": "Agent-readable Android build report",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "tool",
+    "toolVersion",
+    "status",
+    "projectDir",
+    "startedAt",
+    "durationMs",
+    "gradle",
+    "taskCounts",
+    "summary",
+    "failures"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "enum": ["1.0", "1.1", "1.2"] },
+    "tool": { "type": "string", "const": "abr" },
+    "toolVersion": { "type": "string" },
+    "status": { "type": "string", "enum": ["success", "failure"] },
+    "projectDir": { "type": "string" },
+    "startedAt": { "type": "string" },
+    "durationMs": { "type": "integer", "minimum": 0 },
+    "source": { "type": "string", "enum": ["gradle", "log"] },
+    "logFile": { "type": "string" },
+    "timingsFile": { "type": "string" },
+    "gradle": {
+      "type": "object",
+      "required": ["command", "exitCode", "requestedTasks"],
+      "properties": {
+        "command": { "type": "array", "items": { "type": "string" } },
+        "exitCode": { "type": "integer" },
+        "requestedTasks": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "taskCounts": {
+      "type": "object",
+      "required": ["total", "failed", "executed", "upToDate", "skipped"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "executed": { "type": "integer", "minimum": 0 },
+        "upToDate": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "status"],
+        "properties": {
+          "path": { "type": "string" },
+          "status": { "type": "string" },
+          "durationMs": { "type": ["integer", "null"], "minimum": 0 }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["failureCount", "kinds"],
+      "properties": {
+        "failureCount": { "type": "integer", "minimum": 0 },
+        "truncated": { "type": "integer", "minimum": 0 },
+        "kinds": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "severity", "message"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["compile", "test", "lint", "manifest", "aapt", "dependency", "configuration", "gradle", "gradle-problem", "ksp", "kapt", "dex", "r8"]
+          },
+          "severity": { "type": "string", "enum": ["error", "warning"] },
+          "task": { "type": "string" },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "column": { "type": "integer" },
+          "message": { "type": "string" },
+          "hint": { "type": "string" },
+          "rawExcerpt": { "type": "string" },
+          "className": { "type": "string" },
+          "method": { "type": "string" },
+          "ruleId": { "type": "string" },
+          "count": { "type": "integer", "minimum": 2 },
+          "locationsTruncated": { "type": "integer", "minimum": 1 },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": { "type": "string" },
+                "line": { "type": "integer" },
+                "column": { "type": "integer" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+    "schemaVersion": "1.2",
+    "tool": "abr",
+    "toolVersion": "0.1.0",
+    "status": "failure",
+    "projectDir": "/path/to/android-project",
+    "startedAt": "2026-12-23T11:34:11.760614069Z",
+    "durationMs": 1583,
+    "source": "gradle",
+    "gradle": {
+        "command": [
+            "gradlew",
+            "--continue",
+            "--console=plain",
+            "-I",
+            "build/abr/abr-timings.init.gradle",
+            "-Dabr.timingsFile=build/abr/task-timings.tsv",
+            ":app:assembleDebug"
+        ],
+        "exitCode": 1,
+        "requestedTasks": [
+            ":app:assembleDebug"
+        ]
+    },
+    "taskCounts": {
+        "total": 36,
+        "failed": 1,
+        "executed": 27,
+        "upToDate": 3,
+        "skipped": 5
+    },
+    "tasks": [
+        {
+            "path": ":app:compileDebugKotlin",
+            "status": "failed",
+            "durationMs": 256
+        }
+    ],
+    "summary": {
+        "failureCount": 1,
+        "kinds": {
+            "compile": 1
+        }
+    },
+    "failures": [
+        {
+            "kind": "compile",
+            "severity": "error",
+            "task": ":app:compileDebugKotlin",
+            "file": "app/src/main/java/com/example/abr/MainActivity.kt",
+            "line": 11,
+            "column": 25,
+            "message": "Return type mismatch: expected 'kotlin.Int', actual 'kotlin.String'.",
+            "hint": "The value's type does not match the type required at this location.",
+            "rawExcerpt": "e: app/src/main/java/com/example/abr/MainActivity.kt:11:25 Return type mismatch: expected 'kotlin.Int', actual 'kotlin.String'."
+        }
+    ],
+    "logFile": "build/abr/gradle.log",
+    "timingsFile": "build/abr/timings.json"
+}

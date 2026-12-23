@@ -1,0 +1,5 @@
+tasks.register('bad') {
+    doLast {
+        println project.name
+    }
+}

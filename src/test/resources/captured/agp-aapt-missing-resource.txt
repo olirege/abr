@@ -1,0 +1,11 @@
+> Task :app:processDemoDebugResources FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:processDemoDebugResources'.
+> A failure occurred while executing com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask$TaskAction
+   > Android resource linking failed
+     ERROR: /project/app/src/main/AndroidManifest.xml:31:5-72:19: AAPT: error: resource string/abr_missing_resource (aka com.example:string/abr_missing_resource) not found.
+
+BUILD FAILED in 4s

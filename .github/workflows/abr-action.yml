@@ -1,0 +1,58 @@
+name: abr-action
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          # v3 still defaults to the removed `tools` package; Gradle brings the rest.
+          packages: platform-tools
+      - name: Build abr
+        run: ./gradlew dist
+      - name: Passing fixture
+        id: passing
+        uses: ./action
+        with:
+          tasks: :app:assembleDebug
+          working-directory: fixtures/passing
+          format: json
+          jar: build/dist/abr.jar
+      - name: Check passing outputs
+        shell: bash
+        run: |
+          test "${{ steps.passing.outputs.status }}" = "success"
+          test "${{ steps.passing.outputs.failure-count }}" = "0"
+          test -f "${{ steps.passing.outputs.report-path }}"
+      - name: Failing fixture
+        id: failing
+        uses: ./action
+        with:
+          tasks: :app:assembleDebug
+          working-directory: fixtures/kotlin-error
+          format: both
+          fail-on-failure: "false"
+          upload-sarif: "true"
+          jar: build/dist/abr.jar
+      - name: Check failing outputs
+        shell: bash
+        run: |
+          test "${{ steps.failing.outputs.status }}" = "failure"
+          test "${{ steps.failing.outputs.failure-count }}" -ge 1
+          test -f "${{ steps.failing.outputs.report-path }}"
+          test -f fixtures/kotlin-error/build/agent-report.sarif

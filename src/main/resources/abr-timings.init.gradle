@@ -1,0 +1,68 @@
+// Records per-task wall time for abr without editing the target project.
+// Uses a BuildService listener so a project with the configuration cache enabled can reuse it.
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import org.gradle.build.event.BuildEventsListenerRegistry
+import org.gradle.tooling.events.FinishEvent
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFailureResult
+import org.gradle.tooling.events.task.TaskFinishEvent
+import org.gradle.tooling.events.task.TaskSkippedResult
+import org.gradle.tooling.events.task.TaskSuccessResult
+
+abstract class AbrTimingsService implements BuildService<AbrTimingsService.Params>, OperationCompletionListener, AutoCloseable {
+    interface Params extends BuildServiceParameters {
+        Property<String> getTimingsFile()
+    }
+
+    private final long buildStart = System.nanoTime()
+    private final File timingsFile
+    private boolean prepared = false
+
+    AbrTimingsService() {
+        timingsFile = new File(parameters.timingsFile.get())
+    }
+
+    @Override
+    synchronized void onFinish(FinishEvent event) {
+        if (!(event instanceof TaskFinishEvent)) {
+            return
+        }
+        prepare()
+        def result = event.result
+        def status = "unknown"
+        if (result instanceof TaskFailureResult) {
+            status = "failed"
+        } else if (result instanceof TaskSkippedResult) {
+            status = "skipped"
+        } else if (result instanceof TaskSuccessResult) {
+            status = result.upToDate ? "up-to-date" : "success"
+        }
+        long durationMs = Math.max(0L, (long) (result.endTime - result.startTime))
+        long elapsedMs = (System.nanoTime() - buildStart) / 1_000_000L
+        timingsFile << "${event.descriptor.taskPath}\t${status}\t${durationMs}\t${elapsedMs}\n"
+    }
+
+    @Override
+    void close() {}
+
+    private void prepare() {
+        if (prepared) {
+            return
+        }
+        timingsFile.parentFile?.mkdirs()
+        if (!timingsFile.exists()) {
+            timingsFile.createNewFile()
+        }
+        prepared = true
+    }
+}
+
+def timingsPath = System.getProperty("abr.timingsFile")
+if (timingsPath != null && !timingsPath.isEmpty()) {
+    def service = gradle.sharedServices.registerIfAbsent("abrTimings", AbrTimingsService) {
+        parameters.timingsFile.set(timingsPath)
+    }
+    def registry = gradle.services.get(BuildEventsListenerRegistry)
+    registry.onTaskCompletion(service)
+}
