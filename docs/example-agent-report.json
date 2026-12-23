@@ -1,7 +1,7 @@
 {
-    "schemaVersion": "1.2",
+    "schemaVersion": "1.3",
     "tool": "abr",
-    "toolVersion": "0.1.0",
+    "toolVersion": "0.1.1",
     "status": "failure",
     "projectDir": "/path/to/android-project",
     "startedAt": "2026-12-23T11:34:11.760614069Z",
@@ -10,6 +10,7 @@
     "gradle": {
         "command": [
             "gradlew",
+            "--daemon",
             "--continue",
             "--console=plain",
             "-I",
@@ -40,7 +41,8 @@
         "failureCount": 1,
         "kinds": {
             "compile": 1
-        }
+        },
+        "skippedTasks": []
     },
     "failures": [
         {

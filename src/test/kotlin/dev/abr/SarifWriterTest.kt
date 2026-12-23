@@ -101,7 +101,7 @@ class SarifWriterTest {
         val sarifOut = File(project, "build/agent-report.sarif")
         assertTrue(sarifOut.isFile, "both should write ${sarifOut.absolutePath}")
         validateAgainstOfficialSchema(sarifOut.readText())
-        assertEquals("1.2", json.parseToJsonElement(jsonOut.readText()).jsonObject["schemaVersion"]!!.jsonPrimitive.content)
+        assertEquals("1.3", json.parseToJsonElement(jsonOut.readText()).jsonObject["schemaVersion"]!!.jsonPrimitive.content)
     }
 
     private fun validateAgainstOfficialSchema(sarifText: String) {

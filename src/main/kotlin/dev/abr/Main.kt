@@ -481,6 +481,7 @@ object AbrCli {
         are written to build/abr/timings.json. Pass `--timings` to include that list
         in the report. `--max-failures` defaults to 20; use 0 to keep every failure.
         Repeated failures with the same kind, rule, and message are collapsed.
+        Test failures collapse by class and method.
         `rawExcerpt` defaults to 10 lines and 1024 bytes.
 
         Reports default to <project>/build/agent-report.json. Stdout is a short human

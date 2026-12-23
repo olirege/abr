@@ -9,9 +9,9 @@ import kotlinx.serialization.descriptors.nullable
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
-const val SCHEMA_VERSION = "1.2"
+const val SCHEMA_VERSION = "1.3"
 const val TOOL_NAME = "abr"
-const val TOOL_VERSION = "0.1.0"
+const val TOOL_VERSION = "0.1.1"
 const val RAW_EXCERPT_MAX_LINES = 10
 const val RAW_EXCERPT_MAX_BYTES = 1024
 const val DRILLDOWN_EXCERPT_MAX_LINES = 40
@@ -68,6 +68,7 @@ data class ReportSummary(
     val failureCount: Int,
     val kinds: Map<String, Int>,
     val truncated: Int = 0,
+    val skippedTasks: List<String> = emptyList(),
 )
 
 @Serializable
@@ -94,6 +95,8 @@ data class Failure(
     val count: Int? = null,
     val locations: List<FailureLocation>? = null,
     val locationsTruncated: Int? = null,
+    val causeFile: String? = null,
+    val causeLine: Int? = null,
 )
 
 data class ParseOptions(

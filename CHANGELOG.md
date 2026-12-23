@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-23
+
+### Added
+
+- JSON schema 1.3 with `causeFile` / `causeLine` on test failures and `summary.skippedTasks`.
+- AAPT resource XML parse errors report kind `aapt` with file and line.
+- AndroidManifest AAPT errors report kind `manifest`.
+- Missing-resource hints name a nearby defined resource when one exists.
+- Compile hints for a missing package or import, and for constructor arity.
+- Lint excerpts keep the `Previously defined here` location.
+
+### Changed
+
+- MCP tool results put the compact report in `structuredContent` and a short summary in `content`, without a second full copy.
+- Test failures collapse by class and method, not by message.
+- `abr mcp` reuses the Gradle daemon across calls in one long-lived server process.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

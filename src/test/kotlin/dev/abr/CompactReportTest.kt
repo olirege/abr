@@ -99,7 +99,7 @@ class CompactReportTest {
         )
         assertEquals(1, code)
         val report = json.parseToJsonElement(out.readText()).jsonObject
-        assertEquals("1.2", report["schemaVersion"]!!.jsonPrimitive.content)
+        assertEquals("1.3", report["schemaVersion"]!!.jsonPrimitive.content)
         assertTrue(report["tasks"]!!.jsonArray.isNotEmpty())
         assertTrue(File(project, "build/abr/timings.json").isFile)
         assertEquals("build/abr/timings.json", report["timingsFile"]!!.jsonPrimitive.content)

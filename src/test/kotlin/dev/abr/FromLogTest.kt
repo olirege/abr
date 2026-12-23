@@ -37,7 +37,7 @@ class FromLogTest {
         )
         assertEquals(1, code, stdout.toString())
         val report = json.parseToJsonElement(out.readText()).jsonObject
-        assertEquals("1.2", report["schemaVersion"]!!.jsonPrimitive.content)
+        assertEquals("1.3", report["schemaVersion"]!!.jsonPrimitive.content)
         assertEquals("log", report["source"]!!.jsonPrimitive.content)
         assertEquals("failure", report["status"]!!.jsonPrimitive.content)
         val failure = report["failures"]!!.jsonArray.single().jsonObject

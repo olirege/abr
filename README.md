@@ -1,6 +1,6 @@
 # abr
 
-`abr` runs Gradle in an Android project, or parses an existing Gradle console log, and writes a compact build report: what failed, which file and line, and a short hint. The default output is JSON schema **1.2**. SARIF 2.1.0 is available with `--format sarif` or `--format both`.
+`abr` runs Gradle in an Android project, or parses an existing Gradle console log, and writes a compact build report: what failed, which file and line, and a short hint. The default output is JSON schema **1.3**. SARIF 2.1.0 is available with `--format sarif` or `--format both`.
 
 A passing Now in Android assemble produced a **646-byte** JSON report. The matching Gradle log from that run was 40,539 bytes. The report is small enough to read without scrolling a full console dump.
 
@@ -21,7 +21,7 @@ Example from `fixtures/kotlin-error` (`abr run -- :app:assembleDebug`):
 
 ```json
 {
-  "schemaVersion": "1.2",
+  "schemaVersion": "1.3",
   "status": "failure",
   "durationMs": 1583,
   "source": "gradle",
@@ -171,7 +171,7 @@ No failures.
 
 Tools:
 
-- `run_build` — `projectDir`, `tasks`, optional `maxFailures`, `includeWarnings`, `timings`. Returns the compact 1.2 report.
+- `run_build` — `projectDir`, `tasks`, optional `maxFailures`, `includeWarnings`, `timings`. Returns the compact 1.3 report in `structuredContent`, with a short text summary.
 - `parse_log` — `logPath` or `logText`, optional `projectDir`. Returns the same report without rebuilding.
 - `get_failure` — `projectDir`, `index`. Returns one failure with a longer `rawExcerpt`, capped at 40 lines and 8 KB.
 - `get_timings` — `projectDir`, optional `limit`. Returns the slowest tasks from `build/abr/timings.json`.
@@ -223,11 +223,11 @@ SARIF lists every failure, including failures collapsed or truncated in the JSON
 
 ## JSON schema
 
-Schema version `1.2`. Machine-readable schema: [`schema/agent-report.schema.json`](schema/agent-report.schema.json). Version `1.2` makes the default JSON compact. Version `1.1` added `source` and allowed `tasks[].durationMs` to be `null`. Existing `1.0` and `1.1` fields keep the same meaning when they are present.
+Schema version `1.3`. Machine-readable schema: [`schema/agent-report.schema.json`](schema/agent-report.schema.json). Version `1.3` adds `failures[].causeFile` / `causeLine` for the first in-project production frame of a test failure, and `summary.skippedTasks` for later tasks that did not run. Version `1.2` makes the default JSON compact. Version `1.1` added `source` and allowed `tasks[].durationMs` to be `null`. Existing `1.0`, `1.1`, and `1.2` fields keep the same meaning when they are present.
 
 | Field | Meaning |
 | --- | --- |
-| `schemaVersion` | Report schema version (`1.2`) |
+| `schemaVersion` | Report schema version (`1.3`) |
 | `status` | `success` or `failure` |
 | `durationMs` | Wall time of the whole `abr` run or parse |
 | `source` | `gradle` when `abr run` executed the build, `log` when the report was parsed from an existing log |
@@ -239,6 +239,7 @@ Schema version `1.2`. Machine-readable schema: [`schema/agent-report.schema.json
 | `summary.failureCount` | Number of failures after identical kind, rule, and message are collapsed, before `--max-failures` |
 | `summary.truncated` | Collapsed failures omitted by `--max-failures`. Omitted when zero |
 | `summary.kinds` | Counts by `kind` after collapse |
+| `summary.skippedTasks` | Later tasks that were skipped after a failure. Empty when none |
 | `failures[]` | Compact failure list |
 | `failures[].kind` | One of the kinds listed above |
 | `failures[].file` / `line` / `column` | Location when known. For a collapsed failure, this is the first location |
@@ -250,10 +251,11 @@ Schema version `1.2`. Machine-readable schema: [`schema/agent-report.schema.json
 | `failures[].count` | Present when identical failures were collapsed. The value is at least 2 |
 | `failures[].locations` | Up to 10 locations for a collapsed failure |
 | `failures[].locationsTruncated` | Locations omitted from `locations`. Omitted when zero |
+| `failures[].causeFile` / `causeLine` | First in-project production frame for a test failure, when the stack has one |
 | `logFile` | Relative path to the full Gradle log |
 | `timingsFile` | Relative path to the full task timing list |
 
-Null and empty fields are omitted. Duplicate failures are removed. Failures that share `kind`, `ruleId`, and message are collapsed into one entry.
+Null and empty fields are omitted. Duplicate failures are removed. Failures that share `kind`, `ruleId`, and message are collapsed into one entry. Test failures collapse by class and method instead of by message.
 
 ## Limitations
 
@@ -266,7 +268,7 @@ Null and empty fields are omitted. Duplicate failures are removed. Failures that
 
 ## Related work
 
-Gradle `--agent` and `build-summary.json` are in-progress work ([gradle/gradle#39245](https://github.com/gradle/gradle/issues/39245)). `abr` is a local Android report: compile, KSP/KAPT, D8/R8, JUnit, lint, and manifest failures in one schema 1.2 JSON file or SARIF, without a hosted scan and without editing the target project.
+Gradle `--agent` and `build-summary.json` are in-progress work ([gradle/gradle#39245](https://github.com/gradle/gradle/issues/39245)). `abr` is a local Android report: compile, KSP/KAPT, D8/R8, JUnit, lint, and manifest failures in one schema 1.3 JSON file or SARIF, without a hosted scan and without editing the target project.
 
 ## Tests
 
